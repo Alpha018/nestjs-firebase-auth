@@ -1,3 +1,10 @@
+## [4.0.1](https://github.com/Alpha018/nestjs-firebase-auth/compare/v4.0.0...v4.0.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **docs:** restore the README footer and move the standardized footer to the wiki ([22006f9](https://github.com/Alpha018/nestjs-firebase-auth/commit/22006f9385f40734c3ea625b3b287bd2e531e6b1))
+
 # [4.0.0](https://github.com/Alpha018/nestjs-firebase-auth/compare/v3.0.0...v4.0.0) (2026-10-24)
 
 
