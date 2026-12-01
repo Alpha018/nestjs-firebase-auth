@@ -369,10 +369,10 @@ For more detailed information, guides, and advanced examples, please visit our [
 
 ## Resources
 
-- [NestJS Documentation](https://docs.nestjs.com): learn more about the framework.
-- [NestJS Devtools](https://devtools.nestjs.com): visualize your application graph in real time.
-- [npm package](https://www.npmjs.com/package/@alpha018/nestjs-firebase-auth)
-- [Report an issue](https://github.com/Alpha018/nestjs-firebase-auth/issues)
+Check out a few resources that may come in handy when working with NestJS:
+
+- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
+- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
 
 ## Stay in touch
 
@@ -380,8 +380,4 @@ For more detailed information, guides, and advanced examples, please visit our [
 
 ## License
 
-This project is [MIT licensed](LICENSE).
-
----
-
-*For YLP — with gratitude, and with scars that also teach.*
+Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
