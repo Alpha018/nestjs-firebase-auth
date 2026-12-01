@@ -1,10 +1,7 @@
 ---
 
-#### NestJS Firebase Auth
+[Back to Home](Home) | [NestJS Documentation](https://docs.nestjs.com) | [NestJS Devtools](https://devtools.nestjs.com) | [npm package](https://www.npmjs.com/package/@alpha018/nestjs-firebase-auth) | [Report an issue](https://github.com/Alpha018/nestjs-firebase-auth/issues)
 
-[GitHub Repository](https://github.com/Alpha018/nestjs-firebase-auth) | [Issues](https://github.com/Alpha018/nestjs-firebase-auth/issues) | [Releases](https://github.com/Alpha018/nestjs-firebase-auth/releases)
+Author - [Tomás Alegre](https://github.com/Alpha018) | This project is [MIT licensed](https://github.com/Alpha018/nestjs-firebase-auth/blob/main/LICENSE)
 
-If you find this project useful, you can support it by [buying me a coffee](https://buymeacoffee.com/alpha018) ☕️.
-If you can't contribute financially, a ⭐ on the [repo](https://github.com/Alpha018/nestjs-firebase-auth) is also greatly appreciated!
-
-<small>MIT License © 2024 Tomás Alegre</small>
+*For YLP — with gratitude, and with scars that also teach.*
