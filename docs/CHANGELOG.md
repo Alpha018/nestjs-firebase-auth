@@ -1,3 +1,10 @@
+## [4.1.1](https://github.com/Alpha018/nestjs-firebase-auth/compare/v4.1.0...v4.1.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* **docs:** document tenant and session cookie options in the README ([3df2562](https://github.com/Alpha018/nestjs-firebase-auth/commit/3df2562364f4b6b8ae6e0eaf1a7c6e27b7b82d5f))
+
 # [4.1.0](https://github.com/Alpha018/nestjs-firebase-auth/compare/v4.0.1...v4.1.0) (2026-12-03)
 
 
