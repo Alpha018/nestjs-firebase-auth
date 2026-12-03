@@ -7,6 +7,7 @@ import {
   FIREBASE_CLAIMS_USER_METADATA,
   FIREBASE_APP_ROLES_DECORATOR,
   FIREBASE_TOKEN_USER_METADATA,
+  FIREBASE_TENANT_METADATA,
   FIREBASE_ADMIN_CONFIG,
 } from '../constant/firebase.constant';
 import {
@@ -14,39 +15,48 @@ import {
   TokenNotFoundException,
 } from '../error/firebase-auth.exception';
 import { FirebaseConstructorInterface } from '../interface/firebase-constructor.interface';
+import { TokenSourceResolver, TokenSource } from '../token/token-source.resolver';
 import { mapFirebaseAuthError } from '../error/firebase-auth.handler';
 import { FirebaseProvider } from '../provider/firebase.provider';
+import { TenantResolver } from '../tenant/tenant.resolver';
 
 @Injectable()
 /**
  * Class FirebaseGuard
- * @description A NestJS Guard that validates Firebase authentication tokens and checks role-based access.
+ * @description A NestJS Guard that validates Firebase Authentication tokens and checks role-based access.
  *
  * Internal implementation detail, no longer part of the public API — use `@Auth` or `@Roles`
  * instead of applying it directly with `@UseGuards`.
  */
 export class FirebaseGuard implements CanActivate {
+  /** Token extractor resolved once at construction to avoid rebuilding it per request. */
+  private readonly extractor: JwtFromRequestFunction;
+  private readonly tokenSources: TokenSourceResolver;
+  private readonly tenants: TenantResolver;
+
   /**
    * Creates an instance of FirebaseGuard.
-   * @param firebaseProvider Service to handle Firebase authentication and token verification.
+   * @param firebaseProvider Service to handle Firebase Authentication and token verification.
    * @param config Firebase Admin SDK configuration.
    * @param reflector Utility to retrieve metadata (roles) from route handlers.
    */
-  /** Token extractor resolved once at construction to avoid rebuilding it per request. */
-  private readonly extractor: JwtFromRequestFunction;
-
   constructor(
     private readonly firebaseProvider: FirebaseProvider,
     @Inject(FIREBASE_ADMIN_CONFIG)
     private readonly config: FirebaseConstructorInterface,
     private readonly reflector: Reflector,
   ) {
-    this.extractor =
-      this.config?.auth?.config?.extractor ?? ExtractJwt.fromAuthHeaderAsBearerToken();
+    const authConfig = this.config?.auth?.config;
+    this.extractor = authConfig?.extractor ?? ExtractJwt.fromAuthHeaderAsBearerToken();
+    this.tokenSources = new TokenSourceResolver(
+      (request) => this.extractTokenFromRequest(request),
+      authConfig?.sessionCookie,
+    );
+    this.tenants = new TenantResolver(authConfig?.tenant);
   }
 
   /**
-   * Validates incoming requests based on Firebase authentication and optional role requirements.
+   * Validates incoming requests based on Firebase Authentication and optional role requirements.
    * @param context Execution context of the current request.
    * @returns A promise that resolves to `true` if the request is authorized.
    * @throws {FirebaseAuthException} If the token is missing/invalid/expired/revoked (401),
@@ -56,9 +66,9 @@ export class FirebaseGuard implements CanActivate {
     const request = context.switchToHttp().getRequest();
     const authConfig = this.config?.auth?.config;
 
-    const token = this.extractTokenFromRequest(request);
+    const source = this.tokenSources.resolve(request);
 
-    if (!token) {
+    if (!source) {
       throw new TokenNotFoundException();
     }
 
@@ -75,9 +85,14 @@ export class FirebaseGuard implements CanActivate {
       );
     }
 
-    const decodedToken = await this.verifyToken(token, authConfig?.checkRevoked ?? false);
+    const tenantId = await this.tenants.resolve(request);
+
+    const decodedToken = await this.verifyToken(source, tenantId);
+
+    await this.tenants.assertToken(decodedToken, tenantId);
 
     this.attachUserToRequest(request, decodedToken);
+    this.attachTenantToRequest(request, decodedToken);
 
     if (!authConfig?.validateRole) {
       return true;
@@ -121,7 +136,11 @@ export class FirebaseGuard implements CanActivate {
       return true;
     }
 
-    const userRoles = await this.firebaseProvider.getClaimsRoleBase(decodedToken, useLocalRoles);
+    const userRoles = await this.firebaseProvider.getClaimsRoleBase(
+      decodedToken,
+      useLocalRoles,
+      ...this.tenants.claimsLookup(decodedToken),
+    );
     this.attachClaimsToRequest(request, userRoles);
 
     if (!requiredRoles?.length) {
@@ -139,17 +158,42 @@ export class FirebaseGuard implements CanActivate {
   }
 
   /**
-   * Verifies the Firebase ID token.
-   * @param token The ID token to verify.
-   * @param checkRevoked Whether to check if the token has been revoked.
+   * Verifies the token with the verifier that matches its source: `verifySessionCookie` for a
+   * session cookie and `verifyIdToken` for an Authorization token. Without a tenant, the
+   * project-level Auth is used.
+   * @param source The token and the place it was read from.
+   * @param tenantId The tenant resolved for the request, if any.
    * @returns The decoded token.
-   * @throws {FirebaseAuthException} If the token is missing, invalid, expired, or revoked.
+   * @throws {FirebaseAuthException} If the token is invalid, expired, revoked, or belongs to another tenant.
    */
-  private async verifyToken(token: string, checkRevoked: boolean): Promise<DecodedIdToken> {
+  private async verifyToken(
+    { token, kind }: TokenSource,
+    tenantId?: string,
+  ): Promise<DecodedIdToken> {
+    const authConfig = this.config?.auth?.config;
     try {
-      return await this.firebaseProvider.auth.verifyIdToken(token, checkRevoked);
+      if (kind === 'cookie') {
+        const checkRevoked =
+          authConfig?.sessionCookie?.checkRevoked ?? authConfig?.checkRevoked ?? false;
+        return await this.firebaseProvider.verifySessionCookie(token, checkRevoked, tenantId);
+      }
+
+      const auth = tenantId ? this.firebaseProvider.authFor(tenantId) : this.firebaseProvider.auth;
+      return await auth.verifyIdToken(token, authConfig?.checkRevoked ?? false);
     } catch (error) {
       throw mapFirebaseAuthError(error);
+    }
+  }
+
+  /**
+   * Attaches the tenant of the verified token to the request metadata when tenancy is enabled.
+   * @param request The request object.
+   * @param decodedToken The decoded Firebase token.
+   */
+  private attachTenantToRequest(request: any, decodedToken: DecodedIdToken): void {
+    const value = this.tenants.metadataFor(decodedToken);
+    if (value) {
+      request.metadata = { ...request.metadata, [FIREBASE_TENANT_METADATA]: value };
     }
   }
 

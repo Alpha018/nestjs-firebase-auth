@@ -1,5 +1,5 @@
 import { initializeApp, AppOptions, getApps, getApp, cert, App } from 'firebase-admin/app';
-import { DecodedIdToken, getAuth } from 'firebase-admin/auth';
+import { TenantAwareAuth, DecodedIdToken, getAuth, Auth } from 'firebase-admin/auth';
 import { Injectable } from '@nestjs/common';
 
 import {
@@ -69,11 +69,19 @@ export class FirebaseProvider {
 
   /**
    * Retrieves fine-grained claims from a Firebase user, from the decoded token if
-   * `localDecode` is true, or from Firebase custom claims otherwise.
+   * `localDecode` is true, or from Firebase custom claims otherwise. Pass `tenantId` to read
+   * the custom claims from the tenant-aware Auth.
+   *
+   * @template T The type of the fine-grained claims stored in the custom claims.
+   * @param user The decoded Firebase ID token of the authenticated user.
+   * @param localDecode Whether to use the claims from the decoded token instead of fetching them from Firebase.
+   * @param tenantId The tenant of the user, when tenancy is enabled.
+   * @returns An array of claims type `T` or `undefined` if no claims are found.
    */
   async getClaimsPermissionBase<T>(
     user: DecodedIdToken,
     localDecode: boolean,
+    tenantId?: string,
   ): Promise<undefined | T[]> {
     if (localDecode) {
       return user?.[this.claimsKey];
@@ -83,7 +91,7 @@ export class FirebaseProvider {
       return undefined;
     }
 
-    const { customClaims } = await this.auth.getUser(user.uid);
+    const { customClaims } = await this.authFor(tenantId).getUser(user.uid);
     return customClaims?.[this.claimsKey];
   }
 
@@ -95,11 +103,13 @@ export class FirebaseProvider {
    *
    * @param uid The UID of the user to update.
    * @param claims An object containing the custom claims to set.
+   * @param tenantId The tenant of the user, when tenancy is enabled.
    * @returns A promise that resolves once the claims are successfully updated.
    */
-  async setClaimsBase(uid: string, claims: Record<string, any>): Promise<void> {
-    const { customClaims } = await this.auth.getUser(uid);
-    return this.auth.setCustomUserClaims(uid, {
+  async setClaimsBase(uid: string, claims: Record<string, any>, tenantId?: string): Promise<void> {
+    const auth = this.authFor(tenantId);
+    const { customClaims } = await auth.getUser(uid);
+    return auth.setCustomUserClaims(uid, {
       ...claims,
       [this.claimsKey]: customClaims?.[this.claimsKey],
       [this.rolesKey]: customClaims?.[this.rolesKey],
@@ -114,9 +124,14 @@ export class FirebaseProvider {
    * @template T The type of roles stored in the claims.
    * @param user The decoded Firebase ID token of the authenticated user.
    * @param localDecode Whether to use locally decoded roles from the token instead of fetching from Firebase.
+   * @param tenantId The tenant of the user, when tenancy is enabled.
    * @returns An array of roles type `T` or `undefined` if no roles are found.
    */
-  async getClaimsRoleBase<T>(user: DecodedIdToken, localDecode: boolean): Promise<undefined | T[]> {
+  async getClaimsRoleBase<T>(
+    user: DecodedIdToken,
+    localDecode: boolean,
+    tenantId?: string,
+  ): Promise<undefined | T[]> {
     if (localDecode) {
       return user?.[this.rolesKey];
     }
@@ -125,17 +140,25 @@ export class FirebaseProvider {
       return undefined;
     }
 
-    const { customClaims } = await this.auth.getUser(user.uid);
+    const { customClaims } = await this.authFor(tenantId).getUser(user.uid);
     return customClaims?.[this.rolesKey];
   }
 
   /**
    * Sets or overwrites the fine-grained claims for a specific Firebase user, replacing the
-   * claims-specific key while preserving every other custom claim (e.g. roles).
+   * claims-specific key while preserving every other custom claim (e.g. roles). Pass `tenantId`
+   * to write through the tenant-aware Auth.
+   *
+   * @template T The type of the elements in the claims array.
+   * @param uid The UID of the user to update.
+   * @param claims An array of fine-grained claims to assign to the user. This will replace any existing claims.
+   * @param tenantId The tenant of the user, when tenancy is enabled.
+   * @returns A promise that resolves once the claims are successfully updated.
    */
-  async setClaimsPermissionBase<T>(uid: string, claims: T[]): Promise<void> {
-    const { customClaims } = await this.auth.getUser(uid);
-    return this.auth.setCustomUserClaims(uid, {
+  async setClaimsPermissionBase<T>(uid: string, claims: T[], tenantId?: string): Promise<void> {
+    const auth = this.authFor(tenantId);
+    const { customClaims } = await auth.getUser(uid);
+    return auth.setCustomUserClaims(uid, {
       ...(customClaims || {}),
       [this.claimsKey]: claims,
     });
@@ -149,13 +172,55 @@ export class FirebaseProvider {
    * @template T The type of the elements in the roles array.
    * @param uid The UID of the user to update.
    * @param claims An array of roles to assign to the user. This will replace any existing roles.
+   * @param tenantId The tenant of the user, when tenancy is enabled.
    * @returns A promise that resolves once the claims are successfully updated.
    */
-  async setClaimsRoleBase<T>(uid: string, claims: T[]): Promise<void> {
-    const { customClaims } = await this.auth.getUser(uid);
-    return this.auth.setCustomUserClaims(uid, {
+  async setClaimsRoleBase<T>(uid: string, claims: T[], tenantId?: string): Promise<void> {
+    const auth = this.authFor(tenantId);
+    const { customClaims } = await auth.getUser(uid);
+    return auth.setCustomUserClaims(uid, {
       ...(customClaims || {}),
       [this.rolesKey]: claims,
     });
+  }
+
+  /**
+   * Verifies a Firebase session cookie, against a tenant when one is given.
+   * @param sessionCookie The session cookie to verify.
+   * @param checkRevoked Whether to check if the session cookie has been revoked.
+   * @param tenantId The tenant the session cookie belongs to.
+   * @returns The decoded token.
+   */
+  verifySessionCookie(
+    sessionCookie: string,
+    checkRevoked: boolean,
+    tenantId?: string,
+  ): Promise<DecodedIdToken> {
+    return this.authFor(tenantId).verifySessionCookie(sessionCookie, checkRevoked);
+  }
+
+  /**
+   * Creates a session cookie from an ID token, for a tenant when one is given.
+   * @param idToken The ID token to exchange.
+   * @param expiresInMs Lifetime of the session cookie in milliseconds.
+   * @param tenantId The tenant the ID token belongs to.
+   * @returns The session cookie.
+   */
+  createSessionCookie(idToken: string, expiresInMs: number, tenantId?: string): Promise<string> {
+    return this.authFor(tenantId).createSessionCookie(idToken, { expiresIn: expiresInMs });
+  }
+
+  /**
+   * Returns the project-level Auth, or the tenant-aware Auth of `tenantId` when one is given.
+   * The Admin SDK keeps one tenant-aware instance per id.
+   * @param tenantId The tenant to scope the Auth to.
+   * @returns The Auth instance to use.
+   */
+  authFor(tenantId?: string): TenantAwareAuth | Auth {
+    if (!tenantId) {
+      return this.auth;
+    }
+
+    return this.auth.tenantManager().authForTenant(tenantId);
   }
 }

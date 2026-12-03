@@ -35,6 +35,17 @@ export class UserController {
 }
 ```
 
+## `@FirebaseTenant()`
+
+Returns the tenant id of the authenticated user (`decoded.firebase.tenant`), or `undefined` when the user has no tenant. The value is only attached when `auth.config.tenant` is configured and the route is protected by `@Auth()`.
+
+```typescript
+@Get('tenant')
+getTenant(@FirebaseTenant() tenant?: string) {
+  return { tenant };
+}
+```
+
 ## `@Roles(...roles: string[])`
 
 Specifies the roles required to access a route. The user must have **at least one** of the specified roles to be granted access.

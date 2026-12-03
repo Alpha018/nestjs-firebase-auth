@@ -21,3 +21,6 @@ export const FIREBASE_CLAIMS_DECORATOR = 'CLAIMS';
 export const FIREBASE_APP_ROLES_DEFAULT_DECORATOR = 'roles';
 export const FIREBASE_APP_CLAIMS_DEFAULT_DECORATOR = 'permissions';
 export const FIREBASE_AUTH_OPTIONS = 'FIREBASE_AUTH_OPTIONS';
+
+/** Key used to store the authenticated user's tenant in the request metadata */
+export const FIREBASE_TENANT_METADATA = 'FIREBASE_TENANT_METADATA';

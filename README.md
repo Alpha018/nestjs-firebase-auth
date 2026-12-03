@@ -307,6 +307,12 @@ export class AppController {
 
 This separation ensures that developers can access both the raw Firebase user object and the role/claims information independently.
 
+### Tenants and session cookies
+
+Both are opt-in through `auth.config`. Set `tenant` (`resolver`, `allowed`, `required`) to verify Identity Platform tenant users within one Firebase project, and `sessionCookie` (`name`, `priority`, `checkRevoked`) to accept Firebase session cookies. `allowed` is required when `tenant` is set and holds tenant ids, as a list or a predicate. Build the list from a string enum with `Object.values(Tenant)` instead of a hand-written `string[]`. Without these options the guard behaves as before. Use `@FirebaseTenant()` to read the user's tenant.
+
+The wiki has the full guides: [Multi-Tenancy](docs/wiki/usage/Multi-Tenancy.md), [Session Cookies](docs/wiki/usage/Session-Cookies.md) and [Multi-Tenancy Strategies](docs/wiki/guides/Multi-Tenancy-Strategies.md), which explains when to use tenants and when you need one set of credentials per tenant.
+
 ## Migration Guide (v2.0.0)
 
 `v2.0.0` upgrades the bundled Firebase Admin SDK from v13 to **v14**. This library's own API is
