@@ -1,3 +1,11 @@
+# [4.1.0](https://github.com/Alpha018/nestjs-firebase-auth/compare/v4.0.1...v4.1.0) (2026-12-03)
+
+
+### Features
+
+* **session-cookie:** accept Firebase session cookies ([d699dfc](https://github.com/Alpha018/nestjs-firebase-auth/commit/d699dfc8a90fbad2ac878cbc20357e09fde342fc))
+* **tenant:** add opt-in Identity Platform multi-tenancy ([7871091](https://github.com/Alpha018/nestjs-firebase-auth/commit/787109116fee39ee56127dd40f6989b7d8dfa909))
+
 ## [4.0.1](https://github.com/Alpha018/nestjs-firebase-auth/compare/v4.0.0...v4.0.1) (2026-12-01)
 
 
