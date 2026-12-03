@@ -1,7 +1,7 @@
 import { JwtFromRequestFunction } from 'passport-jwt';
 
 /**
- * Interface representing configuration options for the Firebase authentication strategy.
+ * Interface representing configuration options for the Firebase Authentication strategy.
  * These options control how JWT tokens are extracted, validated, and how user roles are handled.
  */
 export interface FirebaseAuthStrategyOptions {
@@ -14,6 +14,13 @@ export interface FirebaseAuthStrategyOptions {
    * @see https://github.com/mikenicholson/passport-jwt#extracting-the-jwt-from-the-request
    */
   extractor?: JwtFromRequestFunction;
+
+  /**
+   * Enables Identity Platform multi-tenancy. Tokens are verified with the tenant-aware Auth of
+   * the resolved tenant, within the same Firebase project and credentials. When omitted,
+   * verification happens at project level.
+   */
+  tenant?: FirebaseTenantOptions;
 
   /**
    * Indicates whether to use locally decoded values (roles and claims) from the JWT token,
@@ -81,4 +88,32 @@ export interface FirebaseAuthStrategyOptions {
    * @default 'roles' (defined by `FIREBASE_APP_ROLES_DEFAULT_DECORATOR`)
    */
   rolesClaimKey?: string;
+}
+
+/**
+ * Options for tenant-aware token verification.
+ */
+export interface FirebaseTenantOptions {
+  /**
+   * Returns the tenant id for the request, for example from a header or the subdomain.
+   * The value comes from the request, so it is checked against `allowed` and against the
+   * tenant claim of the verified token.
+   * @param request The incoming HTTP request object.
+   * @returns The tenant id, or `undefined` or `null` when the request carries none.
+   */
+  resolver: (request: any) => Promise<undefined | string | null> | undefined | string | null;
+
+  /**
+   * Tenant ids the guard accepts, as a list or as a predicate that may be asynchronous.
+   * A resolved id that is not accepted is rejected with a 403 before any verification. This
+   * also limits the tenant instances the Admin SDK keeps (one per id) when ids come from the request.
+   */
+  allowed: ((tenantId: string) => Promise<boolean> | boolean) | string[];
+
+  /**
+   * Whether to reject requests without a resolved tenant with a 403.
+   *
+   * @default false
+   */
+  required?: boolean;
 }

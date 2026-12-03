@@ -1,4 +1,5 @@
 import {
+  TenantMismatchException,
   FirebaseAuthException,
   TokenExpiredException,
   TokenInvalidException,
@@ -14,6 +15,8 @@ export function mapFirebaseAuthError(error: unknown): FirebaseAuthException {
   const code = (error as { code?: string })?.code;
 
   switch (code) {
+    case 'auth/mismatching-tenant-id':
+      return new TenantMismatchException();
     case 'auth/id-token-expired':
       return new TokenExpiredException();
     case 'auth/id-token-revoked':

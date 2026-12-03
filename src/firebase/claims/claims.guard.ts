@@ -9,6 +9,7 @@ import {
 import { FirebaseConstructorInterface } from '../interface/firebase-constructor.interface';
 import { InsufficientClaimsException } from '../error/firebase-auth.exception';
 import { FirebaseProvider } from '../provider/firebase.provider';
+import { TenantResolver } from '../tenant/tenant.resolver';
 
 /**
  * Evaluates the fine-grained claims set by `@RequireClaims()` (standalone or via
@@ -17,12 +18,16 @@ import { FirebaseProvider } from '../provider/firebase.provider';
  */
 @Injectable()
 export class ClaimsGuard implements CanActivate {
+  private readonly tenants: TenantResolver;
+
   constructor(
     private readonly reflector: Reflector,
     private readonly firebaseProvider: FirebaseProvider,
     @Inject(FIREBASE_ADMIN_CONFIG)
     private readonly config: FirebaseConstructorInterface,
-  ) {}
+  ) {
+    this.tenants = new TenantResolver(this.config?.auth?.config?.tenant);
+  }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const requiredClaims = this.reflector.getAllAndOverride<unknown[]>(FIREBASE_CLAIMS_DECORATOR, [
@@ -40,7 +45,11 @@ export class ClaimsGuard implements CanActivate {
       this.config?.auth?.config?.useLocalDecode ??
       this.config?.auth?.config?.useLocalRoles ??
       false;
-    const userClaims = await this.firebaseProvider.getClaimsPermissionBase(user, useLocalDecode);
+    const userClaims = await this.firebaseProvider.getClaimsPermissionBase(
+      user,
+      useLocalDecode,
+      ...this.tenants.claimsLookup(user),
+    );
 
     const satisfied = requiredClaims.every((claim) => userClaims?.includes(claim));
 

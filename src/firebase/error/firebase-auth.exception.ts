@@ -23,6 +23,16 @@ export class PolicyViolationException extends FirebaseAuthException {
   }
 }
 
+export class TenantMismatchException extends FirebaseAuthException {
+  constructor() {
+    super(
+      HttpStatus.UNAUTHORIZED,
+      FirebaseAuthErrorCode.TENANT_MISMATCH,
+      'The authentication token does not belong to the requested tenant',
+    );
+  }
+}
+
 export class InsufficientClaimsException extends FirebaseAuthException {
   constructor() {
     super(
@@ -39,6 +49,16 @@ export class InsufficientRoleException extends FirebaseAuthException {
       HttpStatus.FORBIDDEN,
       FirebaseAuthErrorCode.INSUFFICIENT_ROLE,
       'The authenticated user does not have the required role',
+    );
+  }
+}
+
+export class TenantNotAllowedException extends FirebaseAuthException {
+  constructor() {
+    super(
+      HttpStatus.FORBIDDEN,
+      FirebaseAuthErrorCode.TENANT_NOT_ALLOWED,
+      'The tenant of this request is missing or not allowed',
     );
   }
 }
