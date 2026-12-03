@@ -6,6 +6,11 @@ import { JwtFromRequestFunction } from 'passport-jwt';
  */
 export interface FirebaseAuthStrategyOptions {
   /**
+   * Enables Firebase session cookie support. When omitted, only ID tokens are accepted.
+   */
+  sessionCookie?: FirebaseSessionCookieOptions;
+
+  /**
    * A custom function to extract the JWT token from the incoming request.
    *
    * By default, tokens are usually extracted from the `Authorization` header as a Bearer token,
@@ -116,4 +121,26 @@ export interface FirebaseTenantOptions {
    * @default false
    */
   required?: boolean;
+}
+
+/**
+ * Options for session cookie verification.
+ */
+export interface FirebaseSessionCookieOptions {
+  /**
+   * Source used when a request carries both an Authorization token and the session cookie.
+   *
+   * @default 'header-first'
+   */
+  priority?: 'header-first' | 'cookie-first';
+
+  /**
+   * Whether to check if the session cookie has been revoked. Falls back to `checkRevoked`.
+   */
+  checkRevoked?: boolean;
+
+  /**
+   * Name of the cookie that carries the Firebase session cookie.
+   */
+  name: string;
 }

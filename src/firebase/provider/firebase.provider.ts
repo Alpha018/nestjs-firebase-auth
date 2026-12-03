@@ -185,6 +185,32 @@ export class FirebaseProvider {
   }
 
   /**
+   * Verifies a Firebase session cookie, against a tenant when one is given.
+   * @param sessionCookie The session cookie to verify.
+   * @param checkRevoked Whether to check if the session cookie has been revoked.
+   * @param tenantId The tenant the session cookie belongs to.
+   * @returns The decoded token.
+   */
+  verifySessionCookie(
+    sessionCookie: string,
+    checkRevoked: boolean,
+    tenantId?: string,
+  ): Promise<DecodedIdToken> {
+    return this.authFor(tenantId).verifySessionCookie(sessionCookie, checkRevoked);
+  }
+
+  /**
+   * Creates a session cookie from an ID token, for a tenant when one is given.
+   * @param idToken The ID token to exchange.
+   * @param expiresInMs Lifetime of the session cookie in milliseconds.
+   * @param tenantId The tenant the ID token belongs to.
+   * @returns The session cookie.
+   */
+  createSessionCookie(idToken: string, expiresInMs: number, tenantId?: string): Promise<string> {
+    return this.authFor(tenantId).createSessionCookie(idToken, { expiresIn: expiresInMs });
+  }
+
+  /**
    * Returns the project-level Auth, or the tenant-aware Auth of `tenantId` when one is given.
    * The Admin SDK keeps one tenant-aware instance per id.
    * @param tenantId The tenant to scope the Auth to.

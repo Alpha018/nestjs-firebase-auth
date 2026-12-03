@@ -14,15 +14,19 @@ jest.mock('firebase-admin/auth', () => ({
   getAuth: jest.fn(),
 }));
 
-describe('FirebaseProvider tenants', () => {
+describe('FirebaseProvider tenants and session cookies', () => {
   const tenantAuth = {
     setCustomUserClaims: jest.fn(),
+    createSessionCookie: jest.fn(),
+    verifySessionCookie: jest.fn(),
     getUser: jest.fn(),
   };
   const projectAuth = {
     tenantManager: jest.fn().mockReturnValue({
       authForTenant: jest.fn().mockReturnValue(tenantAuth),
     }),
+    verifySessionCookie: jest.fn(),
+    createSessionCookie: jest.fn(),
     getUser: jest.fn(),
   };
   let provider: FirebaseProvider;
@@ -69,6 +73,11 @@ describe('FirebaseProvider tenants', () => {
     expect(projectAuth.getUser).not.toHaveBeenCalled();
   });
 
+  it('verifies a session cookie on the tenant auth', async () => {
+    await provider.verifySessionCookie('c', false, 't1');
+    expect(tenantAuth.verifySessionCookie).toHaveBeenCalledWith('c', false);
+  });
+
   it('looks claims up on the tenant auth only when a tenant is given', async () => {
     tenantAuth.getUser.mockResolvedValue({ customClaims: { roles: ['a'] } });
     projectAuth.getUser.mockResolvedValue({ customClaims: { roles: ['b'] } });
@@ -82,5 +91,13 @@ describe('FirebaseProvider tenants', () => {
     tenantAuth.getUser.mockResolvedValue({ customClaims: {} });
     await provider.setClaimsRoleBase('u1', ['a'], 't1');
     expect(tenantAuth.setCustomUserClaims).toHaveBeenCalledWith('u1', { roles: ['a'] });
+  });
+
+  it('creates and verifies session cookies, tenant-aware when given', async () => {
+    await provider.createSessionCookie('idt', 1000, 't1');
+    expect(tenantAuth.createSessionCookie).toHaveBeenCalledWith('idt', { expiresIn: 1000 });
+
+    await provider.verifySessionCookie('c', true);
+    expect(projectAuth.verifySessionCookie).toHaveBeenCalledWith('c', true);
   });
 });
