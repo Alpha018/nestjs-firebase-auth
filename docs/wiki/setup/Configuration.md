@@ -73,3 +73,28 @@ export class AppModule {}
 | `useLocalDecode` | `boolean` | `false` | If true, the guard reads roles and claims directly from the decoded token payload instead of calling `getUser()` to fetch the user record's custom claims. The default (`false`) adds one Firebase round-trip per request on `@Roles()` and `@RequireClaims()` routes; `true` avoids it but serves values that stay stale until the client's token is refreshed. Applies to both `FirebaseGuard` and `ClaimsGuard`. Supersedes `useLocalRoles` (if both are set, this one wins). |
 | `useLocalRoles` | `boolean` | `false` | (deprecated, use `useLocalDecode`) If true, the guard reads roles directly from the decoded token payload instead of calling `getUser()` to fetch the user record's custom claims. The default (`false`) adds one Firebase round-trip per request on `@Roles()` routes; `true` avoids it but serves roles that stay stale until the client's token is refreshed. Also applies to `@RequireClaims()` routes via `ClaimsGuard`. |
 | `extractor` | `JwtFromRequestFunction` | `Bearer Token` | Custom JWT extractor function (from `passport-jwt`). |
+| `tenant` | `{ resolver, allowed, required? }` | unset | Opt-in Identity Platform tenants. See [[Multi-Tenancy|Multi-Tenancy]]. |
+| `sessionCookie` | `{ name, priority?, checkRevoked? }` | unset | Opt-in Firebase session cookie verification. See [[Session Cookies|Session-Cookies]]. |
+
+### Tenants and session cookies
+
+Both options are opt-in. Without them, tokens are verified at project level and only the `Authorization` header is read.
+
+```typescript
+auth: {
+  config: {
+    tenant: {
+      resolver: (req) => req.headers['x-tenant-id'],
+      allowed: Object.values(Tenant), // a string enum of tenantIds, or (id) => isKnownTenant(id)
+      required: true,
+    },
+    sessionCookie: { name: '__session', priority: 'header-first', checkRevoked: true },
+  },
+}
+```
+
+`allowed` is required whenever `tenant` is set, and it holds Identity Platform tenant ids, not display names. Build it from a string enum with `Object.values(Tenant)` rather than a hand-written `string[]`.
+
+- [[Multi-Tenancy|Multi-Tenancy]] covers the resolver, the `allowed` list, the enum pattern, request outcomes and error codes.
+- [[Session Cookies|Session-Cookies]] covers how the cookie is read, how to issue and clear it, and the security notes.
+- [[Multi-Tenancy Strategies|Multi-Tenancy-Strategies]] explains when to use tenants and when to use one set of credentials per tenant.

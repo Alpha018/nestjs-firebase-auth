@@ -15,9 +15,12 @@
 - [[Policies (ABAC)|Authorization-Policies]]
 - [[Claims (Fine-Grained)|Authorization-Claims]]
 - [[Complex Examples|Complex-Examples]]
+- [[Multi-Tenancy|Multi-Tenancy]]
+- [[Session Cookies|Session-Cookies]]
 
 ## 📚 Guides
 
+- [[Multi-Tenancy Strategies|Multi-Tenancy-Strategies]]
 - [[Migrations|Migrations]]
 
 ## 🫂 Community
