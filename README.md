@@ -35,6 +35,7 @@
   - [Claim-Based Authorization (Fine-Grained)](#claim-based-authorization-fine-grained)
   - [Controller-Level Authentication with Method-Level Authorization](#controller-level-authentication-with-method-level-authorization)
   - [Additional Information](#additional-information)
+  - [Tenants and Session Cookies](#tenants-and-session-cookies)
 - [Migration Guide (v2.0.0)](#migration-guide-v200)
 - [Migration Guide (v1.9.x)](#migration-guide-v19x)
 - [Documentation](#documentation)
@@ -100,6 +101,14 @@ import { FirebaseAdminModule } from '@alpha018/nestjs-firebase-auth';
 | `auth.config.useLocalRoles` | `boolean`  | Optional | Set to `true` to validate user roles using local custom claims inside the JWT token. Defaults to `false`. **Note:** If you update the claims, previously issued tokens may still contain outdated roles and remain valid. (deprecated, use `useLocalDecode`) |
 | `auth.config.rolesClaimKey` | `string`   | Optional | The name of the key within the Firebase custom claims that stores user roles. Defaults to `'roles'`. This allows you to customize the property name for roles in your custom claims object.                               |
 | `auth.config.claimsClaimKey` | `string`  | Optional | The name of the key within the Firebase custom claims that stores fine-grained claims. Defaults to `'permissions'`. **Note:** Firebase caps the combined size of all custom claims at ~1000 bytes once serialized, shared across `rolesClaimKey`, `claimsClaimKey`, and anything else stored there. With many fine-grained claims across several domains, use short claim codes instead of long descriptive strings to stay under that budget. |
+| `auth.config.tenant` | `object` | Optional | Enables Identity Platform multi-tenancy: tokens are verified with the tenant-aware Auth of the resolved tenant, in the same Firebase project. See [Tenants and Session Cookies](#tenants-and-session-cookies). |
+| `auth.config.tenant.resolver` | `function` | Yes* | Returns the tenant id for the request (sync or async), for example from a header. Required when `tenant` is set. |
+| `auth.config.tenant.allowed` | `string[]` or `function` | Yes* | Tenant ids the guard accepts, as a list (build it with `Object.values(YourEnum)`) or a predicate `(id) => boolean`, sync or async. Required when `tenant` is set. |
+| `auth.config.tenant.required` | `boolean` | Optional | Rejects with 403 the requests for which the resolver returns no tenant. Defaults to `false`. |
+| `auth.config.sessionCookie` | `object` | Optional | Enables Firebase session cookies. When omitted, only the Authorization token is read. |
+| `auth.config.sessionCookie.name` | `string` | Yes* | Name of the cookie that carries the session cookie. Required when `sessionCookie` is set. |
+| `auth.config.sessionCookie.priority` | `'header-first'` or `'cookie-first'` | Optional | Source used when a request has both. Defaults to `'header-first'`. |
+| `auth.config.sessionCookie.checkRevoked` | `boolean` | Optional | Checks whether the session cookie was revoked. Falls back to `auth.config.checkRevoked`, then `false`. |
 
 ### Auth Guard Without Role Validation
 
@@ -307,9 +316,85 @@ export class AppController {
 
 This separation ensures that developers can access both the raw Firebase user object and the role/claims information independently.
 
-### Tenants and session cookies
+### Tenants and Session Cookies
 
-Both are opt-in through `auth.config`. Set `tenant` (`resolver`, `allowed`, `required`) to verify Identity Platform tenant users within one Firebase project, and `sessionCookie` (`name`, `priority`, `checkRevoked`) to accept Firebase session cookies. `allowed` is required when `tenant` is set and holds tenant ids, as a list or a predicate. Build the list from a string enum with `Object.values(Tenant)` instead of a hand-written `string[]`. Without these options the guard behaves as before. Use `@FirebaseTenant()` to read the user's tenant.
+Both features are opt-in through `auth.config`. Without them the guard behaves as before.
+
+#### Multi-Tenancy (Identity Platform)
+
+Set `tenant` to verify the users of Identity Platform tenants that live inside your Firebase project. A string enum of tenant ids gives each tenant a readable name and doubles as the `allowed` list:
+
+```ts
+export enum Tenant {
+  Acme = 'acme-a1b2c', // the tenantId from Identity Platform, not the display name
+  Globex = 'globex-d3e4f',
+}
+
+FirebaseAdminModule.forRoot({
+  base64: process.env.FIREBASE_SERVICE_ACCOUNT_BASE64,
+  auth: {
+    config: {
+      tenant: {
+        resolver: (req) => req.headers['x-tenant-id'],
+        allowed: Object.values(Tenant),
+        required: true,
+      },
+    },
+  },
+});
+```
+
+- The guard verifies the token with the tenant-aware Auth of the resolved tenant, and the tenant claim of the verified token decides role and claims lookups.
+- A resolved id that is not in `allowed`, or a missing one when `required` is `true`, gets a 403. A token issued for another tenant gets a 401.
+- `allowed` is required because the Admin SDK keeps one instance per tenant id, and the id comes from the request.
+- Use `@FirebaseTenant()` in a protected route to read the tenant of the authenticated user:
+
+```ts
+@Get('whoami')
+@Auth()
+whoami(@FirebaseUser() user: DecodedIdToken, @FirebaseTenant() tenant?: Tenant) {
+  return { uid: user.uid, tenant };
+}
+```
+
+#### Session Cookies
+
+Set `sessionCookie` to authenticate with a Firebase session cookie, alone or next to the `Authorization` header:
+
+```ts
+auth: {
+  config: {
+    sessionCookie: { name: '__session', priority: 'header-first', checkRevoked: true },
+  },
+}
+```
+
+- A header token is verified with `verifyIdToken` and a cookie with `verifySessionCookie`. The guard reads the cookie from `request.cookies` or the raw `Cookie` header, so it works on Express and Fastify, with or without a cookie plugin.
+- If the chosen credential is invalid, the request fails. The guard does not fall back to the other one.
+- The library ships no login or logout routes. Create the cookie in your own route with `createSessionCookie`, and set `HttpOnly`, `Secure` and a `SameSite` value on it. Cookie auth is exposed to CSRF, so add CSRF protection on routes that change state.
+
+```ts
+const cookie = await this.firebaseProvider.createSessionCookie(idToken, 14 * 24 * 60 * 60 * 1000);
+res.cookie('__session', cookie, { httpOnly: true, secure: true, sameSite: 'lax' });
+```
+
+#### FirebaseProvider Additions
+
+| Method | Description |
+| :--- | :--- |
+| `authFor(tenantId?)` | Returns the project-level Auth, or the tenant-aware Auth when a tenant id is given. |
+| `createSessionCookie(idToken, expiresInMs, tenantId?)` | Creates a session cookie from an ID token. The lifetime goes from 5 minutes to 14 days. |
+| `verifySessionCookie(cookie, checkRevoked, tenantId?)` | Verifies a session cookie. |
+| `getClaimsRoleBase`, `getClaimsPermissionBase`, `setClaimsBase`, `setClaimsRoleBase`, `setClaimsPermissionBase` | Each accepts an optional tenant id as the last argument. |
+
+#### New Error Codes
+
+| Code | Status | When |
+| :--- | :--- | :--- |
+| `FIREBASE_AUTH_TENANT_NOT_ALLOWED` | 403 | The tenant is missing and required, or it is not in `allowed`. |
+| `FIREBASE_AUTH_TENANT_MISMATCH` | 401 | The token belongs to a different tenant than the resolved one. |
+
+Expired and revoked session cookies use the existing `FIREBASE_AUTH_TOKEN_EXPIRED` and `FIREBASE_AUTH_TOKEN_REVOKED` codes.
 
 The wiki has the full guides: [Multi-Tenancy](docs/wiki/usage/Multi-Tenancy.md), [Session Cookies](docs/wiki/usage/Session-Cookies.md) and [Multi-Tenancy Strategies](docs/wiki/guides/Multi-Tenancy-Strategies.md), which explains when to use tenants and when you need one set of credentials per tenant.
 
